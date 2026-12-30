@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>صفحة المالك</title>
+<style>
+body{margin:0 auto;max-width:520px;padding:14px 14px 90px;font:16px/1.6 Tahoma,sans-serif;background:#fbf7ec;color:#2b2416}
+[hidden]{display:none!important}
+.box{background:#fff;border:1px solid #eadfbd;border-radius:14px;padding:14px;margin-bottom:14px}
+label{display:block;margin-top:8px;font-weight:bold}
+input,select,textarea{box-sizing:border-box;width:100%;font:inherit;padding:8px;border:1px solid #eadfbd;border-radius:8px;background:#fff}
+input[type=checkbox]{width:auto;margin-left:8px}
+img{max-width:140px;display:block;margin:auto}
+button{font:bold 1rem Tahoma,sans-serif;border:1px solid #a67c1e;border-radius:30px;background:#a67c1e;color:#fff;padding:9px 20px;margin-top:10px}
+button.alt{background:#fff;color:#a67c1e}
+#bar{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid #eadfbd;text-align:center;padding:4px 10px 10px}
+</style>
+</head>
+<body>
+<h2>صفحة المالك</h2>
+<form class="box" id="login">
+<label for="token">المفتاح السري (GitHub token)</label>
+<input id="token" type="password" required autocomplete="current-password">
+<button>دخول</button>
+</form>
+<p id="msg" role="status"></p>
+<div id="app" hidden>
+<div id="list"></div>
+<button type="button" class="alt" id="new">+ منتج جديد</button>
+<button type="button" class="alt" id="logout">خروج</button>
+<div id="bar"><button type="button" id="save">حفظ التعديلات</button></div>
+</div>
+<script>
+const API="https://api.github.com/repos/ghaithalkhateeb-debug/ghaithalkhateeb-debug.github.io/contents/";
+const $=id=>document.getElementById(id);
+let token="",P=[],sha="",dirty=false;
+const store={get(){try{return localStorage.getItem("t")||""}catch{return""}},set(v){try{v?localStorage.setItem("t",v):localStorage.removeItem("t")}catch{}}};
+const say=t=>{$("msg").textContent=t;if(t)alertBar(t)};
+const alertBar=t=>{let s=$("bs");if(!s){s=document.createElement("div");s.id="bs";$("bar").prepend(s)}s.textContent=t};
+async function gh(path,opt={},accept="application/vnd.github+json"){
+  const r=await fetch(API+path,{...opt,cache:"no-store",headers:{Authorization:"Bearer "+token,Accept:accept}});
+  if(!r.ok)throw r.status;
+  return r;
+}
+const b64=s=>{const b=new TextEncoder().encode(s);let out="";for(let i=0;i<b.length;i+=32768)out+=String.fromCharCode(...b.subarray(i,i+32768));return btoa(out)};
+const why=e=>e===401?"المفتاح غلط أو انتهت مدته.":e===403||e===404?"المفتاح ما عنده صلاحية، أو ملف products.json مش مرفوع.":e===409||e===422?"الملف تغير من جهاز تاني. حدّث الصفحة وعدّل من جديد.":"صار خطأ، تأكد من النت وجرّب تاني.";
+async function load(){
+  say("جاري التحميل...");
+  try{
+    const meta=await(await gh("products.json")).json();
+    P=await(await gh("products.json",{},"application/vnd.github.raw+json")).json();
+    sha=meta.sha;store.set(token);$("login").hidden=true;$("app").hidden=false;draw();say("");
+  }catch(e){say(why(e))}
+}
+function field(box,p,key,title,tag="input",type){
+  const l=document.createElement("label");l.textContent=title;
+  const el=document.createElement(tag);
+  if(tag==="select")for(const c of["عطور","إكسسوارات موبايل","إكسسوارات"])el.add(new Option(c,c));
+  if(type)el.type=type;
+  if(type==="checkbox"){el.checked=!!p[key];l.prepend(el)}else{el.value=p[key]??"";l.append(el)}
+  el.oninput=()=>{p[key]=type==="checkbox"?el.checked:type==="number"?Number(el.value):el.value;dirty=true};
+  box.append(l);
+}
+function shrink(file){
+  return new Promise((ok,no)=>{
+    const img=new Image(),url=URL.createObjectURL(file);
+    img.onload=()=>{const k=Math.min(1,800/Math.max(img.width,img.height)),c=document.createElement("canvas");
+      c.width=img.width*k;c.height=img.height*k;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(url);ok(c.toDataURL("image/jpeg",.82))};
+    img.onerror=no;img.src=url;
+  });
+}
+function draw(){
+  $("list").textContent="";
+  P.forEach((p,i)=>{
+    const box=document.createElement("div");box.className="box";
+    const img=document.createElement("img");img.alt="";if(p.i)img.src=p.i;box.append(img);
+    const f=document.createElement("input");f.type="file";f.accept="image/*";
+    f.onchange=async()=>{if(!f.files[0])return;try{p.i=img.src=await shrink(f.files[0]);dirty=true}catch{say("ما قدرت أفتح الصورة، جرّب صورة JPG.")}};
+    const l=document.createElement("label");l.textContent="تغيير الصورة";l.append(f);box.append(l);
+    field(box,p,"n","اسم المنتج");field(box,p,"p","السعر (ج.م)","input","number");
+    field(box,p,"out","مش موجود (خلص)","input","checkbox");field(box,p,"hide","إخفاء من الموقع","input","checkbox");
+    field(box,p,"c","القسم","select");field(box,p,"g","الفئة (رجالي / نسائي)");field(box,p,"e","الاسم بالإنجليزي");field(box,p,"d","الوصف","textarea");
+    const del=document.createElement("button");del.type="button";del.className="alt";del.textContent="حذف نهائي";
+    del.onclick=()=>{if(confirm("تحذف "+(p.n||"المنتج")+"؟")){P.splice(i,1);dirty=true;draw()}};
+    box.append(del);$("list").append(box);
+  });
+}
+$("new").onclick=()=>{P.push({id:"p"+Date.now(),n:"",e:"",c:"عطور",g:"",p:0,d:"",i:"",out:false,hide:false});dirty=true;draw();$("list").lastChild.scrollIntoView()};
+$("save").onclick=async()=>{
+  if(P.some(p=>!p.n.trim()||!(p.p>0)||!p.i))return say("كل منتج لازم له اسم وسعر وصورة.");
+  $("save").disabled=true;say("جاري الحفظ...");
+  try{
+    for(const p of P){
+      if(!p.i.startsWith("data:"))continue;
+      const name="img-"+Date.now()+"-"+Math.random().toString(36).slice(2,6)+".jpg";
+      await gh(name,{method:"PUT",body:JSON.stringify({message:"صورة منتج",content:p.i.split(",")[1]})});
+      p.local=p.i;p.i=name;
+    }
+    const clean=P.map(({local,...p})=>p);
+    const r=await(await gh("products.json",{method:"PUT",body:JSON.stringify({message:"تعديل المنتجات",content:b64(JSON.stringify(clean,null,1)),sha})})).json();
+    sha=r.content.sha;dirty=false;say("انحفظ ✅ بيظهر على الموقع خلال دقيقة أو دقيقتين.");
+  }catch(e){say(why(e))}
+  $("save").disabled=false;
+};
+// الصور الجديدة ما بتظهر قبل ما يتحدث الموقع، لذلك نعرض النسخة المحلية
+$("list").addEventListener("error",e=>{const i=[...$("list").children].indexOf(e.target.closest(".box"));if(P[i]?.local)e.target.src=P[i].local},true);
+$("login").onsubmit=e=>{e.preventDefault();token=$("token").value.trim();load()};
+$("logout").onclick=()=>{store.set("");location.reload()};
+addEventListener("beforeunload",e=>{if(dirty)e.preventDefault()});
+if(store.get()){token=store.get();load()}
+</script>
+</body>
+</html>
